@@ -1,26 +1,60 @@
-<?php
-session_start();
 
+<?php
+require_once("includes/security.php");
+require_once("includes/db.php");
+
+// Check user login
 if(!isset($_SESSION['user_id'])){
     header("Location: login.php");
     exit();
 }
 
-include("includes/db.php");
-
 if(isset($_POST['add'])){
 
-    $user_id = $_SESSION['user_id'];
-    $habit_name = $_POST['habit_name'];
-    $description = $_POST['description'];
+    // Validate CSRF token
+    validate_csrf_token();
 
-    $sql = "INSERT INTO habits(user_id, habit_name, description, status, created_at)
-            VALUES('$user_id','$habit_name','$description','Pending',CURDATE())";
+    // Get logged-in user ID
+    $user_id = (int) $_SESSION['user_id'];
 
-    if(mysqli_query($conn,$sql)){
-        echo "<script>alert('Habit Added Successfully!');</script>";
-    }else{
-        echo "Error!";
+    // Collect form data
+    $habit_name = trim($_POST['habit_name']);
+    $description = trim($_POST['description']);
+
+    // Validate habit name
+    if($habit_name === ""){
+        echo "<script>alert('Habit name is required!');</script>";
+    }
+    else{
+
+        // Insert habit using prepared statement
+        $sql = mysqli_prepare(
+            $conn,
+            "INSERT INTO habits
+            (user_id, habit_name, description, status, created_at)
+            VALUES (?, ?, ?, 'Pending', CURDATE())"
+        );
+
+        mysqli_stmt_bind_param(
+            $sql,
+            "iss",
+            $user_id,
+            $habit_name,
+            $description
+        );
+
+        if(mysqli_stmt_execute($sql)){
+            echo "<script>
+                    alert('Habit Added Successfully!');
+                    window.location.href='view_habits.php';
+                  </script>";
+            exit();
+        }
+        else{
+            echo "Error adding habit. Please try again.";
+        }
+
+        mysqli_stmt_close($sql);
     }
 }
 ?>
@@ -43,6 +77,9 @@ if(isset($_POST['add'])){
 <h2>➕ Add New Habit</h2>
 
 <form method="POST">
+
+<input type="hidden" name="csrf_token"
+       value="<?php echo generate_csrf_token(); ?>">
 
 <label>Habit Name</label>
 <input type="text" name="habit_name" placeholder="Enter habit name" required>

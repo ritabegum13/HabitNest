@@ -1,9 +1,11 @@
 <?php
-session_start();
-include("includes/db.php");
+require_once("includes/security.php");
+require_once("includes/db.php");
 
 if(isset($_POST['login']))
 {
+    validate_csrf_token();
+
     $email = $_POST['email'];
     $password = $_POST['password'];
 
@@ -16,11 +18,13 @@ if(mysqli_num_rows($result) == 1)
 
     if(password_verify($password, $user['password']))
     {
-        $_SESSION['user_id'] = $user['id'];
-        $_SESSION['name'] = $user['name'];
+        session_regenerate_id(true);
 
-        header("Location: dashboard.php");
-        exit();
+$_SESSION['user_id'] = $user['id'];
+$_SESSION['name'] = $user['name'];
+
+header("Location: dashboard.php");
+exit();
     }
     else
     {
@@ -47,6 +51,8 @@ else
 <h2>Login</h2>
 
 <form method="POST">
+    <input type="hidden" name="csrf_token"
+           value="<?php echo generate_csrf_token(); ?>">
 
 <label>Email</label>
 <input type="email" name="email" required>

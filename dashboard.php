@@ -1,24 +1,40 @@
-<?php
-session_start();
 
+<?php
+require_once("includes/security.php");
+require_once("includes/db.php");
+
+// Check whether user is logged in
 if(!isset($_SESSION['user_id'])){
     header("Location: login.php");
     exit();
 }
 
-include("includes/db.php");
-
-$user_id = $_SESSION['user_id'];
+$user_id = (int) $_SESSION['user_id'];
 
 // Total Habits
-$total_query = "SELECT COUNT(*) AS total FROM habits WHERE user_id='$user_id'";
-$total_result = mysqli_query($conn, $total_query);
-$total = mysqli_fetch_assoc($total_result)['total'];
+$total_query = mysqli_prepare(
+    $conn,
+    "SELECT COUNT(*) FROM habits WHERE user_id = ?"
+);
+
+mysqli_stmt_bind_param($total_query, "i", $user_id);
+mysqli_stmt_execute($total_query);
+mysqli_stmt_bind_result($total_query, $total);
+mysqli_stmt_fetch($total_query);
+mysqli_stmt_close($total_query);
 
 // Completed Habits
-$completed_query = "SELECT COUNT(*) AS completed FROM habits WHERE user_id='$user_id' AND status='Completed'";
-$completed_result = mysqli_query($conn, $completed_query);
-$completed = mysqli_fetch_assoc($completed_result)['completed'];
+$completed_query = mysqli_prepare(
+    $conn,
+    "SELECT COUNT(*) FROM habits
+     WHERE user_id = ? AND status = 'Completed'"
+);
+
+mysqli_stmt_bind_param($completed_query, "i", $user_id);
+mysqli_stmt_execute($completed_query);
+mysqli_stmt_bind_result($completed_query, $completed);
+mysqli_stmt_fetch($completed_query);
+mysqli_stmt_close($completed_query);
 
 // Pending Habits
 $pending = $total - $completed;
@@ -74,7 +90,10 @@ else{
         <div class="hero-text">
 
             <p class="welcome">
-                <?php echo $greeting . ", " . $_SESSION['name']; ?> 👋
+                <?php
+                echo $greeting . ", " .
+                htmlspecialchars($_SESSION['name'], ENT_QUOTES, 'UTF-8');
+                ?> 👋
             </p>
 
             <h1>

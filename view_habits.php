@@ -1,41 +1,49 @@
-<?php
-session_start();
 
+<?php
+require_once("includes/security.php");
+require_once("includes/db.php");
+
+// Check user login
 if(!isset($_SESSION['user_id'])){
     header("Location: login.php");
     exit();
 }
 
-include("includes/db.php");
+$user_id = (int) $_SESSION['user_id'];
 
-$user_id = $_SESSION['user_id'];
+// Search and filter values
+$search = trim($_GET['search'] ?? '');
+$status = $_GET['status'] ?? '';
 
-$search = "";
-$status = "";
-
-if(isset($_GET['search']))
-{
-    $search = mysqli_real_escape_string($conn, $_GET['search']);
+// Allow only valid status values
+if(!in_array($status, ['', 'Pending', 'Completed'], true)){
+    $status = '';
 }
 
-if(isset($_GET['status']))
-{
-    $status = mysqli_real_escape_string($conn, $_GET['status']);
-}
+// Prepare search pattern
+$search_pattern = "%" . $search . "%";
 
-$sql = "SELECT * FROM habits WHERE user_id='$user_id'";
+// Secure SQL query
+$sql = "SELECT * FROM habits
+        WHERE user_id = ?
+        AND (? = '' OR habit_name LIKE ?)
+        AND (? = '' OR status = ?)";
 
-if($search != "")
-{
-    $sql .= " AND habit_name LIKE '%$search%'";
-}
+$stmt = mysqli_prepare($conn, $sql);
 
-if($status != "")
-{
-    $sql .= " AND status='$status'";
-}
+mysqli_stmt_bind_param(
+    $stmt,
+    "issss",
+    $user_id,
+    $search,
+    $search_pattern,
+    $status,
+    $status
+);
 
-$result = mysqli_query($conn, $sql);
+mysqli_stmt_execute($stmt);
+
+$result = mysqli_stmt_get_result($stmt);
 ?>
 
 <!DOCTYPE html>
@@ -60,19 +68,19 @@ $result = mysqli_query($conn, $sql);
 <input type="text"
 name="search"
 placeholder="🔍 Search Habit"
-value="<?php if(isset($_GET['search'])) echo $_GET['search']; ?>">
+value="<?php echo htmlspecialchars($search, ENT_QUOTES, 'UTF-8'); ?>">
 
 <select name="status">
 
 <option value="">All</option>
 
 <option value="Pending"
-<?php if(isset($_GET['status']) && $_GET['status']=="Pending") echo "selected"; ?>>
+<?php if($status == "Pending") echo "selected"; ?>>
 Pending
 </option>
 
 <option value="Completed"
-<?php if(isset($_GET['status']) && $_GET['status']=="Completed") echo "selected"; ?>>
+<?php if($status == "Completed") echo "selected"; ?>>
 Completed
 </option>
 
@@ -102,15 +110,21 @@ while($row = mysqli_fetch_assoc($result))
 
 <tr>
 
-<td><?php echo $row['id']; ?></td>
+<td>
+<?php echo (int) $row['id']; ?>
+</td>
 
-<td><?php echo $row['habit_name']; ?></td>
+<td>
+<?php echo htmlspecialchars($row['habit_name'], ENT_QUOTES, 'UTF-8'); ?>
+</td>
 
-<td><?php echo $row['description']; ?></td>
+<td>
+<?php echo htmlspecialchars($row['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>
+</td>
 
 <td>
 <?php
-if($row['status']=="Completed")
+if($row['status'] == "Completed")
 {
     echo "✅ Completed";
 }
@@ -121,23 +135,46 @@ else
 ?>
 </td>
 
-<td><?php echo $row['created_at']; ?></td>
+<td>
+<?php echo htmlspecialchars($row['created_at'], ENT_QUOTES, 'UTF-8'); ?>
+</td>
 
 <td>
 
-<a href="edit_habit.php?id=<?php echo $row['id']; ?>">✏️ Edit</a>
+<a href="edit_habit.php?id=<?php echo (int) $row['id']; ?>">✏️ Edit</a>
 |
-<a href="delete_habit.php?id=<?php echo $row['id']; ?>"
-onclick="return confirm('Are you sure you want to delete this habit?');">
-🗑️ Delete
-</a>
+
+<form method="POST" action="delete_habit.php" style="display:inline;"
+      onsubmit="return confirm('Are you sure you want to delete this habit?');">
+
+    <input type="hidden" name="csrf_token"
+           value="<?php echo generate_csrf_token(); ?>">
+
+    <input type="hidden" name="id"
+           value="<?php echo (int) $row['id']; ?>">
+
+    <button type="submit" name="delete">🗑️ Delete</button>
+
+</form>
+
 |
 
 <?php
-if($row['status']=="Pending")
+if($row['status'] == "Pending")
 {
 ?>
-<a href="update_status.php?id=<?php echo $row['id']; ?>">✅ Complete</a>
+
+<form method="POST" action="update_status.php" style="display:inline;">
+
+    <input type="hidden" name="csrf_token"
+           value="<?php echo generate_csrf_token(); ?>">
+
+    <input type="hidden" name="id"
+           value="<?php echo (int) $row['id']; ?>">
+
+    <button type="submit" name="complete">✅ Complete</button>
+
+</form>
 
 <?php
 }
@@ -156,6 +193,10 @@ else
 ?>
 
 </table>
+
+<?php
+mysqli_stmt_close($stmt);
+?>
 
 <br><br>
 
